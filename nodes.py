@@ -11,6 +11,8 @@ Date of modifications:2024-11-27
 Summary of changes:
 - Updated the tag recognition pattern to support Chinese LoRA tags by adjusting the regex.
 - Added a clarification about safe loading of LoRA files.
+- 2026-11-13: 新增 CONDITIONING 输出，节点内直接用打完 LoRA 的 CLIP 编码文本，
+  原来的 CLIP 输出改为条件输出（同时保留 STRING 纯文本输出）。
 
 This modified version retains the original GPL-3.0 license. For further details, see:
 https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -36,11 +38,21 @@ class LoraTagLoader:
                               "clip": ("CLIP", ),
                               "text": ("STRING", {"multiline": True}),
                               }}
-    RETURN_TYPES = ("MODEL", "CLIP", "STRING")
-    RETURN_NAMES = ("MODEL", "CLIP", "STRING")
+    RETURN_TYPES = ("MODEL", "CONDITIONING", "STRING")
+    RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING")
     FUNCTION = "load_lora"
 
     CATEGORY = "loaders"
+
+    @staticmethod
+    def _encode(clip, text):
+        """把文本编码成 CONDITIONING。
+
+        跟核心节点 CLIPTextEncode 走同一套接口，SDXL / SD3 / Flux 等需要
+        pooled 输出的模型也能正确编码，不会丢信息。
+        """
+        tokens = clip.tokenize(text)
+        return clip.encode_from_tokens_scheduled(tokens)
 
     def load_lora(self, model, clip, text):
         # print(f"\nLoraTagLoader input text: { text }")
@@ -48,8 +60,11 @@ class LoraTagLoader:
         founds = re.findall(self.tag_pattern, text)
         # print(f"\nfoound lora tags: { founds }")
 
+        # 去掉 <lora:...> 标签后的纯文本，既用于编码，也作为 STRING 输出
+        plain_prompt = re.sub(self.tag_pattern, "", text)
+
         if len(founds) < 1:
-            return (model, clip, text)
+            return (model, self._encode(clip, plain_prompt), plain_prompt)
 
         model_lora = model
         clip_lora = clip
@@ -103,8 +118,7 @@ class LoraTagLoader:
 
             model_lora, clip_lora = comfy.sd.load_lora_for_models(model_lora, clip_lora, lora, wModel, wClip)
 
-        plain_prompt = re.sub(self.tag_pattern, "", text)
-        return (model_lora, clip_lora, plain_prompt)
+        return (model_lora, self._encode(clip_lora, plain_prompt), plain_prompt)
 
 NODE_CLASS_MAPPINGS = {
     "LoraTagLoader": LoraTagLoader,
