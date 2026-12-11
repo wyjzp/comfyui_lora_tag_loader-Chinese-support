@@ -39,6 +39,7 @@ LoRA Tag Loader for ComfyUI - Chinese support
 | 模型 | MODEL | 打完 LoRA 的模型，接采样器 |
 | 条件 | CONDITIONING | 用**打完 LoRA 的 CLIP** 编码好的文本，直接接采样器的 positive |
 | 字符串 | STRING | 去掉 `<lora:...>` 标签后的纯文本，可以接 Show Text 查看 |
+| 原始提示词 | STRING | **原封不动的输入文本**（含 `<lora:...>` 标签），接 Show Text 就能看到自己写的 LoRA 标签 |
 
 ### 标签语法
 
@@ -96,11 +97,12 @@ this fork adds Chinese LoRA filename support and encodes the prompt inside the n
 | | Upstream | This fork |
 |---|---|---|
 | LoRA filename | ASCII only | Chinese / spaces / brackets supported |
-| Outputs | MODEL / CLIP / STRING | MODEL / **CONDITIONING** / STRING |
+| Outputs | MODEL / CLIP / STRING | MODEL / **CONDITIONING** / STRING / RAW TEXT |
 | Text encoding | separate CLIP Text Encode node required | done inside the node |
 
 **Outputs**: MODEL (LoRA-patched model), CONDITIONING (encoded with the LoRA-patched CLIP,
-feed it straight into a sampler), STRING (prompt with `<lora:...>` tags stripped).
+feed it straight into a sampler), STRING (prompt with `<lora:...>` tags stripped),
+RAW TEXT (original input untouched, `<lora:...>` tags included — feed it to Show Text).
 
 **Tag syntax** `<lora:name:model_weight:clip_weight>`
 

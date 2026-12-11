@@ -38,8 +38,8 @@ class LoraTagLoader:
                               "clip": ("CLIP", ),
                               "text": ("STRING", {"multiline": True}),
                               }}
-    RETURN_TYPES = ("MODEL", "CONDITIONING", "STRING")
-    RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING")
+    RETURN_TYPES = ("MODEL", "CONDITIONING", "STRING", "STRING")
+    RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING", "原始提示词")
     FUNCTION = "load_lora"
 
     CATEGORY = "loaders"
@@ -64,7 +64,7 @@ class LoraTagLoader:
         plain_prompt = re.sub(self.tag_pattern, "", text)
 
         if len(founds) < 1:
-            return (model, self._encode(clip, plain_prompt), plain_prompt)
+            return (model, self._encode(clip, plain_prompt), plain_prompt, text)
 
         model_lora = model
         clip_lora = clip
@@ -118,7 +118,9 @@ class LoraTagLoader:
 
             model_lora, clip_lora = comfy.sd.load_lora_for_models(model_lora, clip_lora, lora, wModel, wClip)
 
-        return (model_lora, self._encode(clip_lora, plain_prompt), plain_prompt)
+        # 第 4 个输出是原封不动的输入文本（含 <lora:...> 标签），
+        # 方便接 Show Text 看自己到底写了什么。
+        return (model_lora, self._encode(clip_lora, plain_prompt), plain_prompt, text)
 
 NODE_CLASS_MAPPINGS = {
     "LoraTagLoader": LoraTagLoader,
