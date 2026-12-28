@@ -19,12 +19,115 @@ https://www.gnu.org/licenses/gpl-3.0.en.html
 """
 from pathlib import Path
 import folder_paths
+import random
 import re
 
 
 # Import ComfyUI files
 import comfy.sd
 import comfy.utils
+
+
+def _expand_dynamic_prompts(text, seed=0):
+    """展开 SD WebUI 风格的动态提示词：{选项1|选项2|选项3} 按 seed 随机选一个。
+
+    - 支持嵌套：{a|{b|c}}
+    - 同一段文本里的多个 {...} 各自独立抽取，按从左到右的顺序消耗随机数
+    - 用 \\{ \\} \\| 转义字面量；其他反斜杠（例如 LoRA 路径 画风\\Moss\\xxx）原样保留
+    - 没有 | 的 {xxx} 不当作动态提示词，原样保留
+    """
+    if not text or "{" not in text:
+        return text
+    rng = random.Random(int(seed or 0))
+
+    def find_close(s, start):
+        depth = 0
+        i = start
+        while i < len(s):
+            c = s[i]
+            if c == "\\" and i + 1 < len(s) and s[i + 1] in "{}|":
+                i += 2
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    return i
+            i += 1
+        return -1
+
+    def split_top(s):
+        parts = []
+        cur = []
+        depth = 0
+        i = 0
+        while i < len(s):
+            c = s[i]
+            if c == "\\" and i + 1 < len(s) and s[i + 1] in "{}|":
+                cur.append(c)
+                cur.append(s[i + 1])
+                i += 2
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c == "|" and depth == 0:
+                parts.append("".join(cur))
+                cur = []
+                i += 1
+                continue
+            cur.append(c)
+            i += 1
+        parts.append("".join(cur))
+        return parts
+
+    def unescape(s):
+        out = []
+        i = 0
+        while i < len(s):
+            if s[i] == "\\" and i + 1 < len(s) and s[i + 1] in "{}|":
+                out.append(s[i + 1])
+                i += 2
+            else:
+                out.append(s[i])
+                i += 1
+        return "".join(out)
+
+    def expand(s, depth=0):
+        if depth > 32 or "{" not in s:
+            return unescape(s)
+        out = []
+        i = 0
+        while i < len(s):
+            c = s[i]
+            if c == "\\" and i + 1 < len(s) and s[i + 1] in "{}|":
+                out.append(s[i + 1])
+                i += 2
+                continue
+            if c == "{":
+                end = find_close(s, i)
+                if end < 0:
+                    out.append(c)
+                    i += 1
+                    continue
+                inner = s[i + 1:end]
+                options = split_top(inner)
+                if len(options) > 1:
+                    cleaned = [o.strip() for o in options]
+                    chosen = cleaned[rng.randrange(len(cleaned))]
+                    out.append(expand(chosen, depth + 1))
+                else:
+                    # 没有 | 的花括号不是动态提示词，保留花括号，但内部如果有嵌套仍然展开
+                    out.append("{" + expand(inner, depth + 1) + "}")
+                i = end + 1
+                continue
+            out.append(c)
+            i += 1
+        return "".join(out)
+
+    return expand(text)
 
 class LoraTagLoader:
     def __init__(self):
@@ -37,6 +140,11 @@ class LoraTagLoader:
         return {"required": { "model": ("MODEL",),
                               "clip": ("CLIP", ),
                               "text": ("STRING", {"multiline": True}),
+                              },
+                "optional": {
+                              "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff,
+                                               "control_after_generate": True,
+                                               "tooltip": "动态提示词 {选项1|选项2|选项3} 的随机种子；固定种子可复现同一个选项，随机种子每次重新抽。"}),
                               }}
     RETURN_TYPES = ("MODEL", "CONDITIONING", "STRING", "STRING")
     RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING", "原始提示词")
@@ -54,14 +162,18 @@ class LoraTagLoader:
         tokens = clip.tokenize(text)
         return clip.encode_from_tokens_scheduled(tokens)
 
-    def load_lora(self, model, clip, text):
+    def load_lora(self, model, clip, text, seed=0):
         # print(f"\nLoraTagLoader input text: { text }")
 
-        founds = re.findall(self.tag_pattern, text)
+        # 先展开动态提示词 {选项1|选项2|选项3}，再做 LoRA 标签解析和编码。
+        # 「原始提示词」输出仍返回用户原始输入（含花括号）。
+        expanded_text = _expand_dynamic_prompts(text, seed)
+
+        founds = re.findall(self.tag_pattern, expanded_text)
         # print(f"\nfoound lora tags: { founds }")
 
         # 去掉 <lora:...> 标签后的纯文本，既用于编码，也作为 STRING 输出
-        plain_prompt = re.sub(self.tag_pattern, "", text)
+        plain_prompt = re.sub(self.tag_pattern, "", expanded_text)
 
         if len(founds) < 1:
             return (model, self._encode(clip, plain_prompt), plain_prompt, text)

@@ -17,6 +17,7 @@ LoRA Tag Loader for ComfyUI - Chinese support
 | 输出口 | 模型 / CLIP / 字符串 | 模型 / **条件（CONDITIONING）** / 字符串 |
 | CLIP 编码 | 要自己再接一个「CLIP文本编码」 | **节点内已经编码好**，条件直接接采样器 |
 | 多 LoRA | 支持 | 支持 |
+| 动态提示词 | 不支持 | **支持** `{选项1\|选项2\|选项3}` 随机抽取 |
 
 > 2026-11-13 更新：原来的 `CLIP` 输出已改成 `CONDITIONING` 条件输出。
 
@@ -30,7 +31,8 @@ LoRA Tag Loader for ComfyUI - Chinese support
 |---|---|---|
 | 模型 | MODEL | 原始模型 |
 | CLIP | CLIP | 原始 CLIP |
-| text | STRING（多行） | 提示词，里面可以写 LoRA 标签 |
+| text | STRING（多行） | 提示词，里面可以写 LoRA 标签和动态提示词 |
+| seed（可选） | INT | 动态提示词 `{a\|b\|c}` 的随机种子，默认 0；带 `control_after_generate`（固定/递增/随机） |
 
 ### 输出
 
@@ -38,8 +40,23 @@ LoRA Tag Loader for ComfyUI - Chinese support
 |---|---|---|
 | 模型 | MODEL | 打完 LoRA 的模型，接采样器 |
 | 条件 | CONDITIONING | 用**打完 LoRA 的 CLIP** 编码好的文本，直接接采样器的 positive |
-| 字符串 | STRING | 去掉 `<lora:...>` 标签后的纯文本，可以接 Show Text 查看 |
-| 原始提示词 | STRING | **原封不动的输入文本**（含 `<lora:...>` 标签），接 Show Text 就能看到自己写的 LoRA 标签 |
+| 字符串 | STRING | 展开动态提示词、去掉 `<lora:...>` 标签后的纯文本，可以接 Show Text 查看 |
+| 原始提示词 | STRING | **原封不动的输入文本**（含 `<lora:...>` 标签和未展开的 `{...}`），接 Show Text 就能看到自己写的 LoRA 标签 |
+
+### 动态提示词
+
+无需额外接 wildcard 节点，直接在 `text` 里写 SD WebUI 风格的动态提示词：
+
+```
+{红色|白色|蓝色} 连衣裙，<lora:画风\Moss\xxx.safetensors:1.0>
+```
+
+- 执行时根据 `seed` 从 `红色`、`白色`、`蓝色` 里随机选一个，动态提示词展开后再解析 `<lora:...>` 标签
+- 同一段文本里的多个 `{...}` 各自独立抽取；支持嵌套 `{a|{b|c}}`
+- 用 `\{`、`\}`、`\|` 表示字面量；LoRA 路径里的反斜杠（如 `画风\Moss\xxx`）不受影响
+- 没有 `|` 的 `{单个词}` 不当作动态提示词，原样保留
+- `seed` 固定 → 每次选到同一个选项（可复现）；`seed` 随机 → 每次重新抽
+- 酒馆 API 工作流里把 `seed` 填成 `"%seed%"`，就会跟着酒馆每次生成的 seed 一起变化
 
 ### 标签语法
 
