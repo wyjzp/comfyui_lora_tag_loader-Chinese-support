@@ -14,7 +14,7 @@ LoRA Tag Loader for ComfyUI - Chinese support
 | | 原版 badjeff | 本版（Chinese support） |
 |---|---|---|
 | LoRA 文件名 | 只认英文、数字和部分符号 | **支持中文**、空格、括号、斜杠等 |
-| 输出口 | 模型 / CLIP / 字符串 | 模型 / **条件（CONDITIONING）** / 字符串 |
+| 输出口 | 模型 / CLIP / 字符串 | 模型 / **条件（CONDITIONING）** / 字符串 / 展开后提示词 |
 | CLIP 编码 | 要自己再接一个「CLIP文本编码」 | **节点内已经编码好**，条件直接接采样器 |
 | 多 LoRA | 支持 | 支持 |
 | 动态提示词 | 不支持 | **支持** `{选项1\|选项2\|选项3}` 随机抽取 |
@@ -41,7 +41,7 @@ LoRA Tag Loader for ComfyUI - Chinese support
 | 模型 | MODEL | 打完 LoRA 的模型，接采样器 |
 | 条件 | CONDITIONING | 用**打完 LoRA 的 CLIP** 编码好的文本，直接接采样器的 positive |
 | 字符串 | STRING | 展开动态提示词、去掉 `<lora:...>` 标签后的纯文本，可以接 Show Text 查看 |
-| 原始提示词 | STRING | **原封不动的输入文本**（含 `<lora:...>` 标签和未展开的 `{...}`），接 Show Text 就能看到自己写的 LoRA 标签 |
+| 展开后提示词 | STRING | 展开动态提示词后的文本，仍含 `<lora:...>` 标签；接 Show Text 就能看到本次抽到的选项和 LoRA 标签 |
 
 ### 动态提示词
 

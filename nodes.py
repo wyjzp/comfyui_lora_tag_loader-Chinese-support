@@ -147,7 +147,7 @@ class LoraTagLoader:
                                                "tooltip": "动态提示词 {选项1|选项2|选项3} 的随机种子；固定种子可复现同一个选项，随机种子每次重新抽。"}),
                               }}
     RETURN_TYPES = ("MODEL", "CONDITIONING", "STRING", "STRING")
-    RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING", "原始提示词")
+    RETURN_NAMES = ("MODEL", "CONDITIONING", "STRING", "展开后提示词")
     FUNCTION = "load_lora"
 
     CATEGORY = "loaders"
@@ -166,7 +166,7 @@ class LoraTagLoader:
         # print(f"\nLoraTagLoader input text: { text }")
 
         # 先展开动态提示词 {选项1|选项2|选项3}，再做 LoRA 标签解析和编码。
-        # 「原始提示词」输出仍返回用户原始输入（含花括号）。
+        # 「展开后提示词」输出返回展开后的文本（仍含 <lora:...> 标签）。
         expanded_text = _expand_dynamic_prompts(text, seed)
 
         founds = re.findall(self.tag_pattern, expanded_text)
@@ -176,7 +176,7 @@ class LoraTagLoader:
         plain_prompt = re.sub(self.tag_pattern, "", expanded_text)
 
         if len(founds) < 1:
-            return (model, self._encode(clip, plain_prompt), plain_prompt, text)
+            return (model, self._encode(clip, plain_prompt), plain_prompt, expanded_text)
 
         model_lora = model
         clip_lora = clip
@@ -230,9 +230,9 @@ class LoraTagLoader:
 
             model_lora, clip_lora = comfy.sd.load_lora_for_models(model_lora, clip_lora, lora, wModel, wClip)
 
-        # 第 4 个输出是原封不动的输入文本（含 <lora:...> 标签），
-        # 方便接 Show Text 看自己到底写了什么。
-        return (model_lora, self._encode(clip_lora, plain_prompt), plain_prompt, text)
+        # 第 4 个输出是展开动态提示词后的文本（仍含 <lora:...> 标签，标签不会被删），
+        # 接 Show Text 就能看到本次实际抽到的选项和写过的 LoRA 标签。
+        return (model_lora, self._encode(clip_lora, plain_prompt), plain_prompt, expanded_text)
 
 NODE_CLASS_MAPPINGS = {
     "LoraTagLoader": LoraTagLoader,
